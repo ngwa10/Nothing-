@@ -1,37 +1,39 @@
 #!/bin/bash
 set -e
 
-# Setup
-mkdir -p /home/dockuser/.vnc /home/dockuser/chrome-profile
-chmod 700 /home/dockuser/.vnc
+# -------------------------
+# Environment
+# -------------------------
+export DISPLAY=:1
+export NO_VNC_HOME=/opt/noVNC
+export VNC_RESOLUTION=${VNC_RESOLUTION:-1280x800}
 
-# Create xstartup
-cat > /home/dockuser/.vnc/xstartup << 'EOF'
-#!/bin/bash
-export XKL_XMODMAP_DISABLE=1
-exec startxfce4
-EOF
-chmod +x /home/dockuser/.vnc/xstartup
+# -------------------------
+# Start VNC server
+# -------------------------
+vncserver :1 -geometry ${VNC_RESOLUTION} -depth 24 -SecurityTypes None
+echo "[✅] VNC server started on :1 with resolution ${VNC_RESOLUTION} (passwordless)"
 
-# Start VNC
-echo "Starting VNC server..."
-vncserver :1 -geometry 1280x800 -depth 24 -SecurityTypes None
-
+# -------------------------
 # Start noVNC
-echo "Starting noVNC..."
-cd /opt/noVNC
-/opt/noVNC/utils/websockify/run 6080 localhost:5901 --web /opt/noVNC &
+# -------------------------
+${NO_VNC_HOME}/utils/novnc_proxy --vnc localhost:5901 --listen 6080 &
+echo "[✅] noVNC started on port 6080"
 
-# Wait for desktop
 sleep 5
 
-# Start Chrome
-echo "Starting Chrome..."
-export DISPLAY=:1
-google-chrome-stable --no-sandbox --disable-dev-shm-usage --disable-gpu \
-  --user-data-dir=/home/dockuser/chrome-profile \
-  --start-maximized "https://pocketoption.com/login" &
+# -------------------------
+# Start Telegram listener
+# -------------------------
+python3 -u telegram_listener.py &
+echo "[ℹ️] Telegram listener started in background"
 
-# Keep running
-echo "All services started. Container ready!"
-tail -f /dev/null
+# -------------------------
+# Start core bot
+# -------------------------
+while true; do
+    echo "[ℹ️] Starting core bot..."
+    python3 -u core.py
+    echo "[⚠️] Core bot exited unexpectedly. Restarting in 5 seconds..."
+    sleep 5
+done
